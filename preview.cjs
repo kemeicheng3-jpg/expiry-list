@@ -6,6 +6,7 @@ const types = {
   "index.html": "text/html", "style.css": "text/css", "core.js": "application/javascript",
   "app.js": "application/javascript", "sw.js": "application/javascript",
   "manifest.webmanifest": "application/manifest+json", "icon-192.png": "image/png", "icon-512.png": "image/png",
+  "InterVariable.woff2": "font/woff2", "Inter-LICENSE.txt": "text/plain",
 };
 
 const port = Number(process.argv[2] || 4173);
@@ -21,7 +22,8 @@ const server = http.createServer((request, response) => {
       response.writeHead(500).end();
       return;
     }
-    response.setHeader("Content-Type", types[file] + (types[file].startsWith("image/") ? "" : "; charset=utf-8"));
+    const isBinary = /^(image|font)\//.test(types[file]);
+    response.setHeader("Content-Type", types[file] + (isBinary ? "" : "; charset=utf-8"));
     response.end(bytes);
   });
 });
