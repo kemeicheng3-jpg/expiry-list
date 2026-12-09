@@ -1,0 +1,164 @@
+<!doctype html>
+<html lang="zh-CN" class="rounded-tiles">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#e9edf0">
+  <meta name="description" content="统一记录证件、车辆、订阅和保险的到期日。">
+  <title>到期清单</title>
+  <link rel="icon" href="icon-192.png" type="image/png">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="stylesheet" href="style.css">
+  <script defer src="core.js"></script>
+  <script defer src="app.js"></script>
+</head>
+<body>
+  <a class="skip" href="#main">跳到清单</a>
+  <div class="layout">
+    <aside class="sidebar" aria-label="导航">
+      <a class="brand" href="#list">
+        <span class="brand-icon" data-icon="logo"></span>
+        <span>到期清单<small>个人到期管理</small></span>
+      </a>
+      <nav class="navigation" aria-label="视图">
+        <button type="button" data-view="list"><span data-icon="grid"></span>提醒首页</button>
+        <button type="button" data-view="manage"><span data-icon="id"></span>事项管理</button>
+        <button type="button" data-view="calendar"><span data-icon="calendar"></span>到期日历</button>
+        <button type="button" data-view="reminders"><span data-icon="bell"></span>提醒设置</button>
+      </nav>
+      <nav class="category-nav" aria-label="事项分类" hidden>
+        <h2>事项分类</h2>
+        <div id="category-nav"></div>
+      </nav>
+      <div class="sidebar-foot"><span data-icon="shield-check"></span>记录仅保存在本机</div>
+    </aside>
+
+    <main id="main" class="main">
+      <header class="page-head">
+        <div>
+          <h1 id="heading">到期总览</h1>
+          <p id="subheading">证件、车险、订阅，快到期的事一眼看清。</p>
+        </div>
+        <div class="page-tools">
+          <div class="today" id="today">
+            <time id="live-clock" aria-label="当前时间"></time>
+            <span id="live-date"></span>
+          </div>
+          <button type="button" class="button primary add-top" data-action="add" hidden><span data-icon="plus"></span>新增事项</button>
+        </div>
+      </header>
+      <div id="storage-error" class="storage-error" role="alert" hidden>浏览器无法保存记录。请检查站点存储权限后重试。</div>
+      <div id="local-reminders" class="local-reminders" hidden></div>
+
+      <div id="list-view" class="reminder-home">
+        <section id="featured-reminder" class="featured-reminder" aria-label="下一项到期"></section>
+        <section aria-labelledby="home-items-title">
+          <h2 id="home-items-title">优先处理</h2>
+          <div id="home-items" class="home-tiles"></div>
+        </section>
+        <section id="metrics" class="metrics home-tiles" aria-label="到期统计"></section>
+      </div>
+      <div id="manage-view" hidden>
+        <div class="content-columns">
+          <section class="panel list-panel" aria-labelledby="list-title">
+            <div class="panel-title">
+              <div class="heading-line"><h2 id="list-title">事项清单</h2><span class="total" id="total"></span></div>
+              <label class="search"><span data-icon="search"></span><input id="search" type="search" placeholder="搜索事项" aria-label="搜索事项"></label>
+            </div>
+            <div class="list-toolbar">
+              <div class="filters" id="filters" aria-label="按状态筛选"></div>
+              <select id="category-filter" aria-label="筛选分类"></select>
+            </div>
+            <div id="records"></div>
+            <div id="sample-notice" class="sample-notice" hidden><span>示例数据可随时移除</span><button type="button" class="text-button" data-action="clear-demo">移除示例</button></div>
+          </section>
+
+          <section class="panel quick-panel" aria-labelledby="quick-title">
+            <div class="quick-head">
+              <span class="quick-symbol" data-icon="bolt"></span>
+              <div><h2 id="quick-title">快速添加</h2><p>选一个模板，填上日期。</p></div>
+            </div>
+            <div id="quick-templates"></div>
+          </section>
+        </div>
+      </div>
+      <section id="calendar-view" class="panel calendar-panel" aria-label="月历" hidden></section>
+      <section id="reminders-view" class="panel settings-panel" aria-label="提醒设置" hidden></section>
+    </main>
+  </div>
+
+  <dialog id="details" aria-labelledby="details-title">
+    <div class="dialog-head">
+      <div><h2 id="details-title"></h2><p>事项详情</p></div>
+      <button type="button" class="icon-button" data-action="close" aria-label="关闭"><span data-icon="x"></span></button>
+    </div>
+    <div class="details-body">
+      <div id="details-card"></div>
+      <dl id="details-facts"></dl>
+    </div>
+    <div class="dialog-foot">
+      <button type="button" class="button secondary" id="details-edit" data-action="edit">编辑事项</button>
+      <button type="button" class="button primary" id="details-complete" data-action="complete"></button>
+    </div>
+  </dialog>
+  <dialog id="editor" class="credential-editor" aria-labelledby="editor-title">
+    <form id="item-form">
+      <div class="dialog-head">
+        <div><h2 id="editor-title">新增事项</h2><p>填一个日期，就能开始跟踪。</p></div>
+        <div class="editor-actions">
+          <button type="button" class="button secondary" id="editor-templates" data-action="templates" data-value="all">查看全部模板</button>
+          <button type="button" class="icon-button" data-action="close" aria-label="关闭"><span data-icon="x"></span></button>
+        </div>
+      </div>
+      <div class="editor-body">
+        <div id="credential-preview" class="credential-preview"></div>
+        <div class="editor-fields">
+          <label>事项名称<input name="name" maxlength="64" required placeholder="例如：护照"></label>
+          <div class="form-grid">
+            <label>分类<select name="category" required></select></label>
+            <label>到期或检查日期<input name="date" type="date" min="1900-01-01" max="9999-12-31" required></label>
+          </div>
+          <div class="date-shortcuts" aria-label="快捷选择日期">
+            <button type="button" class="text-button" data-action="date-shortcut" data-value="0">今天</button>
+            <button type="button" class="text-button" data-action="date-shortcut" data-value="7">7 天后</button>
+            <button type="button" class="text-button" data-action="date-shortcut" data-value="30">30 天后</button>
+          </div>
+          <div class="form-grid">
+            <label>提前提醒<select name="lead">
+              <option value="0">到期当天</option><option value="1">提前 1 天</option><option value="3">提前 3 天</option>
+              <option value="7">提前 7 天</option><option value="14">提前 14 天</option><option value="30">提前 30 天</option>
+              <option value="60">提前 60 天</option><option value="90">提前 90 天</option><option value="180">提前 180 天</option>
+              <option value="6m">提前 6 个月</option>
+            </select></label>
+            <label>重复周期<select name="repeat">
+              <option value="">不重复</option><option value="yearly">每年重复</option>
+            </select></label>
+          </div>
+          <div class="form-note"><span data-icon="bell"></span><span>如需离开应用后收到提醒，保存后导入系统日历。</span></div>
+          <label>备注（选填）<textarea name="note" rows="2" maxlength="500" placeholder="例如：续费前先检查使用情况"></textarea></label>
+        </div>
+      </div>
+      <p id="form-error" class="form-error" role="alert" hidden></p>
+      <div id="item-actions" class="item-actions" hidden>
+        <button type="button" class="text-button danger" data-action="delete">删除</button>
+        <button type="button" class="text-button" data-action="export-one">导出日历</button>
+        <button type="button" class="text-button" data-action="complete" id="complete-button"></button>
+      </div>
+      <div class="dialog-foot">
+        <button type="button" class="button secondary" data-action="close">取消</button>
+        <button type="submit" class="button primary">保存事项</button>
+      </div>
+    </form>
+  </dialog>
+  <dialog id="templates" aria-labelledby="templates-title">
+    <div class="dialog-head"><div><h2 id="templates-title">事项模板</h2><p>选择事项后，填写自己的日期。</p></div><button type="button" class="icon-button" data-action="close" aria-label="关闭"><span data-icon="x"></span></button></div>
+    <div id="template-filters" class="filters template-filters" aria-label="模板分类"></div>
+    <div id="template-list"></div>
+  </dialog>
+  <dialog id="confirmation" aria-labelledby="confirm-title">
+    <div class="dialog-head"><div><h2 id="confirm-title"></h2><p id="confirm-detail"></p></div></div>
+    <div class="dialog-foot"><button type="button" class="button secondary" data-action="close">取消</button><button type="button" class="button remove" data-action="confirm">确认</button></div>
+  </dialog>
+  <div id="toast" class="toast" role="status" hidden></div>
+</body>
+</html>
