@@ -1,6 +1,6 @@
 const cachePrefix = "daoqi-shell-";
-const cacheName = cachePrefix + "36";
-const files = ["./", "./index.html", "./style.css", "./core.js", "./app.js", "./manifest.webmanifest", "./icon-192.png", "./icon-512.png"];
+const cacheName = cachePrefix + "52";
+const files = ["./", "./index.html", "./style.css", "./core.js", "./app.js", "./manifest.webmanifest", "./icon-192.png", "./icon-512.png", "./InterVariable.woff2"];
 
 self.addEventListener("install", event => {
   event.waitUntil(caches.open(cacheName).then(cache => cache.addAll(files)));

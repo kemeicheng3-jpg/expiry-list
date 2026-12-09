@@ -199,26 +199,34 @@ function countdownText(days) {
   return describe(days).replace(/\d+/, number => `<span class="countdown-number">${number}</span>`);
 }
 
+function reminderCardPriority(days) {
+  return days === 0 ? "today" : priority(days);
+}
+
 function renderHomeItems() {
   const pending = sorted(records.filter(record => !record.done));
   const [featured, ...otherReminders] = pending;
   renderFeaturedReminder(featured);
   $("#home-items").innerHTML = otherReminders.length ? otherReminders.slice(0, 3).map(record => {
     const days = delta(record.date, today);
-    return `<button type="button" class="reminder-tile" data-priority="${priority(days)}" data-action="details" data-id="${html(record.id)}">
+    return `<button type="button" class="reminder-tile" data-priority="${reminderCardPriority(days)}" data-action="details" data-id="${html(record.id)}">
       <span class="reminder-tile-status">${countdownText(days)}</span>
       <span class="reminder-tile-arrow">${icon("chevron-right")}</span>
       <strong>${html(record.name)}</strong>
+      <span class="reminder-tile-emblem" aria-hidden="true">${icon(resolveArtwork(record).symbol)}</span>
       <span class="reminder-tile-date"><time datetime="${record.date}">${record.date.replaceAll("-", ".")}</time>${record.demo ? '<small>示例</small>' : ""}</span>
     </button>`;
   }).join("") : '<p class="reminder-empty">暂无其他待处理事项。</p>';
+  const agenda = otherReminders.slice(3, 7);
+  $("#home-agenda").hidden = agenda.length === 0;
+  $("#home-agenda-list").innerHTML = agenda.map(recordRow).join("");
 }
 
 function renderFeaturedReminder(record) {
   const featured = $("#featured-reminder");
   const days = record ? delta(record.date, today) : null;
   const isLate = days !== null && days < 0;
-  featured.dataset.priority = isLate ? "late" : "upcoming";
+  featured.dataset.priority = record ? reminderCardPriority(days) : "later";
   featured.setAttribute("aria-label", isLate ? "优先处理的逾期事项" : "下一项到期");
   if (!record) {
     featured.innerHTML = "<h2>暂无即将到期的事项</h2>";
@@ -254,7 +262,13 @@ function renderMetrics() {
       <span class="metric-copy"><span>${label}</span><strong>${matches.length}<small> 项</small></strong></span>
       <span class="metric-arrow">${icon("chevron-right")}</span>
       <span class="metric-items">${matches.length
-        ? matches.slice(0, 2).map(({ record }) => `<span>${icon(resolveArtwork(record).symbol)}<span>${html(record.name)}</span></span>`).join("")
+        ? matches.slice(0, 2).map(({ record }) => `
+          <span>
+            ${icon(resolveArtwork(record).symbol)}
+            <span class="metric-item-copy">${html(record.name)}
+              <time datetime="${record.date}">${record.date.replaceAll("-", ".")}</time>
+            </span>
+          </span>`).join("")
         : "暂无事项"}</span>
     </button>`).join("");
 }
@@ -480,6 +494,7 @@ function openEditor({ record, template, category, date } = {}) {
   editorArtwork = style.key;
   leadWasEdited = Boolean(record || draft?.leadWasEdited);
   form.elements.date.value = record?.date ?? draft?.date ?? date ?? "";
+  $("#editor-year").value = form.elements.date.value.slice(0, 4);
   form.elements.lead.value = record?.lead ?? draft?.lead ?? style.lead ?? 7;
   form.elements.repeat.value = record?.repeat ?? draft?.repeat ?? "";
   form.elements.note.value = record?.note ?? draft?.note ?? "";
@@ -518,6 +533,11 @@ function applyTemplateToEditor(name, category) {
   form.elements.date.focus();
 }
 
+function editorDate(value) {
+  const date = value.trim();
+  return date.replace(/^(\d{4})(\d{2})(\d{2})$/, "$1-$2-$3");
+}
+
 function renderItemPreview() {
   const form = $("#item-form");
   const preview = $("#credential-preview");
@@ -525,7 +545,7 @@ function renderItemPreview() {
   preview.innerHTML = itemCard({
     name: form.elements.name.value.trim(),
     category: form.elements.category.value,
-    date: form.elements.date.value,
+    date: editorDate(form.elements.date.value),
     artwork: editorArtwork,
     demo: original?.demo,
     done: original?.done,
@@ -601,6 +621,15 @@ $("#category-filter").addEventListener("change", event => {
 
 $("#item-form").addEventListener("input", event => {
   const form = event.currentTarget;
+  if (event.target.id === "editor-year") {
+    $("#form-error").hidden = true;
+    if (/^\d{4}$/.test(event.target.value)) applyEditorYear(form);
+    return;
+  }
+  if (event.target.name === "date") {
+    $("#editor-year").value = form.elements.date.value.slice(0, 4);
+    $("#form-error").hidden = true;
+  }
   if (event.target.name === "lead") leadWasEdited = true;
   if (!leadWasEdited && ["name", "category"].includes(event.target.name)) {
     const style = resolveArtwork({ name: form.elements.name.value, category: form.elements.category.value, artwork: editorArtwork });
@@ -610,19 +639,51 @@ $("#item-form").addEventListener("input", event => {
   storeDraft(form);
 });
 
+$("#item-form").elements.date.addEventListener("change", event => {
+  const field = event.target;
+  const date = editorDate(field.value);
+  if (Number.isFinite(dayNumber(date))) field.value = date;
+});
+
+function applyEditorYear(form) {
+  const field = form.elements.date;
+  const currentDate = editorDate(field.value);
+  const year = $("#editor-year").value.trim();
+  const nextDate = year + currentDate.slice(4);
+  const reason = !/^\d{4}$/.test(year) || year < "1900" ? "请输入 1900 至 9999 之间的四位年份。" :
+    !Number.isFinite(dayNumber(currentDate)) ? "请先输入有效日期，再单独修改年份。" :
+    !Number.isFinite(dayNumber(nextDate)) ? "这个年份没有该日期，请先调整月日。" : "";
+  if (reason) {
+    const error = $("#form-error");
+    error.textContent = reason;
+    error.hidden = false;
+    return false;
+  }
+  field.value = nextDate;
+  field.dispatchEvent(new Event("input", { bubbles: true }));
+  return true;
+}
+
+$("#editor-year").addEventListener("keydown", event => {
+  if (event.key !== "Enter" || event.isComposing) return;
+  event.preventDefault();
+  applyEditorYear(event.currentTarget.form);
+});
+
 $("#item-form").addEventListener("submit", event => {
   event.preventDefault();
+  if ($("#editor-year").value !== event.target.elements.date.value.slice(0, 4) && !applyEditorYear(event.target)) return;
   const data = new FormData(event.target);
   const previous = records.find(item => item.id === editingId);
   const record = {
     id: editingId ?? (globalThis.crypto?.randomUUID?.() ?? Date.now() + "-" + Math.random().toString(36).slice(2)),
-    name: data.get("name").trim(), category: data.get("category"), date: data.get("date"),
+    name: data.get("name").trim(), category: data.get("category"), date: editorDate(data.get("date")),
     lead: data.get("lead") === "6m" ? "6m" : Number(data.get("lead")), note: data.get("note").trim(), done: previous?.done ?? false,
   };
   const error = $("#form-error");
   error.hidden = false;
   if (!validRecord(record)) {
-    error.textContent = "请填写事项名称，并选择有效日期。";
+    error.textContent = "请填写事项名称和有效日期，例如 20271209。";
     return;
   }
   record.artwork = resolveArtwork({ ...record, artwork: editorArtwork }).key;
@@ -766,6 +827,7 @@ document.addEventListener("click", async event => {
       field.dispatchEvent(new Event("input", { bubbles: true }));
       break;
     }
+    case "apply-year": applyEditorYear($("#item-form")); break;
     case "day": selectedDay = value; renderCalendar(true); break;
     case "install":
       if (installEvent) {
